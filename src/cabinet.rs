@@ -315,6 +315,39 @@ mod tests {
     }
 
     #[test]
+    fn all_files_with_entries_sharing_data() {
+        // Like `read_uncompressed_cabinet_with_two_files`, plus a third entry,
+        // cp.txt, that points at the same data as hi.txt (cabinet tools
+        // deduplicate identical files this way).
+        let binary: &[u8] = b"MSCF\0\0\0\0\x97\0\0\0\0\0\0\0\
+            \x2c\0\0\0\0\0\0\0\x03\x01\x01\0\x03\0\0\0\x34\x12\0\0\
+            \x72\0\0\0\x01\0\0\0\
+            \x0e\0\0\0\0\0\0\0\0\0\x6c\x22\xe7\x59\x01\0hi.txt\0\
+            \x0e\0\0\0\0\0\0\0\0\0\x6c\x22\xe7\x59\x01\0cp.txt\0\
+            \x0f\0\0\0\x0e\0\0\0\0\0\x6c\x22\xe7\x59\x01\0bye.txt\0\
+            \0\0\0\0\x1d\0\x1d\0Hello, world!\nSee you later!\n";
+        assert_eq!(binary.len(), 0x97);
+        let cabinet = Cabinet::new(Cursor::new(binary)).unwrap();
+
+        let mut files = Vec::new();
+        let mut all_files = cabinet.all_files();
+        while let Some((entry, mut reader)) = all_files.next_file() {
+            let mut data = Vec::new();
+            reader.read_to_end(&mut data).unwrap();
+            files.push((entry.name().to_string(), data));
+        }
+        files.sort();
+        assert_eq!(
+            files,
+            vec![
+                ("bye.txt".to_string(), b"See you later!\n".to_vec()),
+                ("cp.txt".to_string(), b"Hello, world!\n".to_vec()),
+                ("hi.txt".to_string(), b"Hello, world!\n".to_vec()),
+            ]
+        );
+    }
+
+    #[test]
     fn read_file_in_folder_with_no_data_blocks() {
         // Same cabinet as `read_uncompressed_cabinet_with_two_files`, but the
         // folder is patched to claim zero data blocks. Reading `bye.txt`, whose
