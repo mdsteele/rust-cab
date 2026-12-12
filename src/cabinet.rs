@@ -315,6 +315,27 @@ mod tests {
     }
 
     #[test]
+    fn read_cabinet_with_short_uncompressed_block() {
+        // The data block header claims 0x1d uncompressed bytes, but the
+        // folder is uncompressed and the block only holds 4 bytes.
+        let binary: &[u8] = b"MSCF\0\0\0\0\x67\0\0\0\0\0\0\0\
+            \x2c\0\0\0\0\0\0\0\x03\x01\x01\0\x02\0\0\0\x34\x12\0\0\
+            \x5b\0\0\0\x01\0\0\0\
+            \x0e\0\0\0\0\0\0\0\0\0\x6c\x22\xe7\x59\x01\0hi.txt\0\
+            \x0f\0\0\0\x0e\0\0\0\0\0\x6c\x22\xe7\x59\x01\0bye.txt\0\
+            \0\0\0\0\x04\0\x1d\0Hell";
+        assert_eq!(binary.len(), 0x67);
+        let mut cabinet = Cabinet::new(Cursor::new(binary)).unwrap();
+        for name in ["hi.txt", "bye.txt"] {
+            let result = cabinet
+                .read_file(name)
+                .and_then(|mut reader| reader.read_to_end(&mut Vec::new()));
+            let error = result.unwrap_err();
+            assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+        }
+    }
+
+    #[test]
     fn all_files_with_entries_sharing_data() {
         // Like `read_uncompressed_cabinet_with_two_files`, plus a third entry,
         // cp.txt, that points at the same data as hi.txt (cabinet tools

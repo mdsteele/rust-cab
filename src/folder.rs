@@ -217,9 +217,19 @@ impl<'a, R: Read + Seek> FolderReader<'a, R> {
                 );
             }
         }
-        self.current_block_data = self
+        let uncompressed_size = block.uncompressed_size as usize;
+        let data = self
             .decompressor
-            .decompress(compressed_data, block.uncompressed_size as usize)?;
+            .decompress(compressed_data, uncompressed_size)?;
+        if data.len() != uncompressed_size {
+            invalid_data!(
+                "Data block {} has {} bytes, but its header says {}",
+                self.current_block_index,
+                data.len(),
+                uncompressed_size
+            );
+        }
+        self.current_block_data = data;
         Ok(())
     }
 }
