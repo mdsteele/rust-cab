@@ -48,10 +48,15 @@ where
     ) -> Option<(FileEntry, SingleFileReader<'a, 'b, R>)> {
         if let Some(file_entry) = self.files_stack.pop() {
             if let Some(ref mut sub) = self.reader_state {
-                if sub.remain > 0 {
-                    let mut taker = (&mut sub.folder_reader).take(sub.remain);
-                    let _ = std::io::copy(&mut taker, &mut std::io::sink());
-                }
+                // Files are not always stored back to back: several entries
+                // can share the same data (deduplicated files), so seek to
+                // this file's own offset instead of continuing from the
+                // previous one.
+                sub.folder_reader
+                    .seek_to_uncompressed_offset(
+                        file_entry.uncompressed_offset() as u64,
+                    )
+                    .ok()?;
                 sub.remain = file_entry.uncompressed_size() as u64;
                 Some((file_entry, SingleFileReader { parent: sub }))
             } else {
