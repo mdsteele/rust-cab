@@ -138,8 +138,7 @@ impl Decompressor {
             Decompressor::Uncompressed => data,
             Decompressor::MsZip(decompressor) => decompressor
                 .decompress_block(&data, uncompressed_size)
-                .map_err(io::Error::other)?
-                .to_vec(),
+                .map_err(io::Error::other)?,
             Decompressor::Lzx(decompressor) => decompressor
                 .decompress_next(&data, uncompressed_size)
                 .map_err(io::Error::other)?

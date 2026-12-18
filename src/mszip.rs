@@ -69,7 +69,7 @@ impl MsZipDecompressor {
 
     pub fn reset(&mut self) {
         self.decompressor.reset(true);
-        self.dictionary = Vec::with_capacity(DEFLATE_MAX_DICT_LEN);
+        self.dictionary.clear();
     }
 
     pub fn decompress_block(
@@ -89,18 +89,11 @@ impl MsZipDecompressor {
         // Reset decompressor with appropriate dictionary:
         self.decompressor.reset(false);
         if !self.dictionary.is_empty() {
-            // TODO: Avoid doing extra allocations/copies here.
             debug_assert!(self.dictionary.len() <= DEFLATE_MAX_DICT_LEN);
-            let length = self.dictionary.len() as u16;
-            let mut chunk: Vec<u8> = vec![0];
-            chunk.write_u16::<LittleEndian>(length)?;
-            chunk.write_u16::<LittleEndian>(!length)?;
-            chunk.extend_from_slice(&self.dictionary);
-            let mut out = Vec::with_capacity(self.dictionary.len());
-            let flush = flate2::FlushDecompress::Sync;
-            match self.decompressor.decompress_vec(&chunk, &mut out, flush) {
-                Ok(flate2::Status::Ok) => {}
-                _ => unreachable!(),
+            if let Err(error) =
+                self.decompressor.set_dictionary(&self.dictionary)
+            {
+                invalid_data!("MSZIP decompression failed: {}", error);
             }
         }
         // Decompress data:
@@ -123,7 +116,8 @@ impl MsZipDecompressor {
         // Update dictionary for next block:
         if out.len() >= DEFLATE_MAX_DICT_LEN {
             let start = out.len() - DEFLATE_MAX_DICT_LEN;
-            self.dictionary = out[start..].to_vec();
+            self.dictionary.clear();
+            self.dictionary.extend_from_slice(&out[start..]);
         } else {
             let total = self.dictionary.len() + out.len();
             if total > DEFLATE_MAX_DICT_LEN {
