@@ -555,6 +555,12 @@ impl<W: Write + Seek> FolderWriter<W> {
 
     fn write_data_block(&mut self, is_last_block: bool) -> io::Result<()> {
         debug_assert!(!self.data_block_buffer.is_empty());
+        let Some(num_data_blocks) = self.num_data_blocks.checked_add(1) else {
+            invalid_data!(
+                "Folder is overfull (max is {} data blocks)",
+                u16::MAX
+            );
+        };
         let uncompressed_size = self.data_block_buffer.len() as u16;
         let compressed = match self.compressor {
             FolderCompressor::Uncompressed => {
@@ -580,7 +586,7 @@ impl<W: Write + Seek> FolderWriter<W> {
         self.writer.write_u16::<LittleEndian>(uncompressed_size)?;
         self.writer.write_all(&compressed)?;
         self.next_data_block_offset += total_data_block_size;
-        self.num_data_blocks += 1;
+        self.num_data_blocks = num_data_blocks;
         Ok(())
     }
 }
@@ -609,7 +615,7 @@ impl<W: Write + Seek> Write for FolderWriter<W> {
 
 #[cfg(test)]
 mod tests {
-    use super::CabinetBuilder;
+    use super::{CabinetBuilder, FolderWriter, MAX_UNCOMPRESSED_BLOCK_SIZE};
     use crate::ctype::CompressionType;
     use std::io::{Cursor, Write};
     use time::macros::datetime;
@@ -682,5 +688,20 @@ mod tests {
             \x09\0\0\0\0\0\0\0\0\0\x6c\x22\xba\x59\xa0\0\xe2\x98\x83.txt\0\
             \x3d\x0f\x08\x56\x09\0\x09\0Snowman!\n";
         assert_eq!(output.as_slice(), expected);
+    }
+
+    #[test]
+    fn too_many_data_blocks_in_folder() {
+        let output = Cursor::new(Vec::new());
+        let mut folder_writer =
+            FolderWriter::new(output, CompressionType::None, 0).unwrap();
+        folder_writer.num_data_blocks = u16::MAX - 1;
+
+        let block = [0; MAX_UNCOMPRESSED_BLOCK_SIZE];
+        folder_writer.write_all(&block).unwrap();
+        folder_writer.write_all(&block).unwrap();
+        assert_eq!(folder_writer.num_data_blocks, u16::MAX);
+        folder_writer.write_all(&block).unwrap_err();
+        folder_writer.finish(&[]).unwrap_err();
     }
 }
