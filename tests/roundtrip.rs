@@ -174,4 +174,27 @@ fn cabinet_with_one_big_mszipped_binary_file() {
     random_data_roundtrip(1_000_000, cab::CompressionType::MsZip);
 }
 
+#[test]
+fn cabinet_with_empty_folders() {
+    let mut cab_builder = cab::CabinetBuilder::new();
+    cab_builder.add_folder(cab::CompressionType::None);
+    cab_builder.add_folder(cab::CompressionType::MsZip).add_file("hi.txt");
+    cab_builder.add_folder(cab::CompressionType::MsZip);
+    let mut cab_writer = cab_builder.build(Cursor::new(Vec::new())).unwrap();
+    while let Some(mut file_writer) = cab_writer.next_file().unwrap() {
+        file_writer.write_all(b"Hello, world!\n").unwrap();
+    }
+    let cab_file = cab_writer.finish().unwrap().into_inner();
+
+    let mut cabinet = cab::Cabinet::new(Cursor::new(cab_file)).unwrap();
+    let files_per_folder: Vec<usize> = cabinet
+        .folder_entries()
+        .map(|folder| folder.file_entries().len())
+        .collect();
+    assert_eq!(files_per_folder, [0, 1, 0]);
+    let mut output = Vec::new();
+    cabinet.read_file("hi.txt").unwrap().read_to_end(&mut output).unwrap();
+    assert_eq!(output, b"Hello, world!\n");
+}
+
 // ========================================================================= //

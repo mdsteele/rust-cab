@@ -386,6 +386,10 @@ impl<W: Write + Seek> CabinetWriter<W> {
                     let writer = folder_writer.finish(&folder.files)?;
                     self.writer = InnerCabinetWriter::Raw(writer);
                 }
+                // The folder has no files, so it was never begun:
+                InnerCabinetWriter::Raw(writer) => {
+                    self.writer = InnerCabinetWriter::Raw(writer);
+                }
                 _ => unreachable!(),
             }
             self.current_folder_index += 1;
